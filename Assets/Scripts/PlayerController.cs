@@ -13,6 +13,17 @@ public class PlayerController : MonoBehaviour
 
     private Vector3 moveDirection;
 
+    [Header("Invalid Lane Settings")]
+    public float invalidAttemptWindow = 2f;
+
+    private int invalidAttemptCount = 0;
+    private float lastInvalidAttemptTime = -100f;
+    private bool gameEnded = false;
+
+    [Header("Police Integration")]
+    public System.Action OnInvalidLaneAttempt;
+    public int CurrentLane => targetLane;
+
     [Header("Movement Settings")]
     public float laneDistance = 2.5f; // Расстояние между линиями (-2.5, 0, 2.5)
     private int targetLane = 1; // 0 - левая, 1 - центр, 2 - правая
@@ -48,16 +59,29 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
-        // 1. Управление сменой полосы (Лево / Право)
+        // 1. Управление сменой полосы
         if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A))
         {
-            targetLane--;
-            if (targetLane < 0) targetLane = 0;
+            if (targetLane > 0)
+            {
+                targetLane--;
+            }
+            else
+            {
+                HandleInvalidLaneAttempt();
+            }
         }
+
         if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D))
         {
-            targetLane++;
-            if (targetLane > 2) targetLane = 2;
+            if (targetLane < 2)
+            {
+                targetLane++;
+            }
+            else
+            {
+                HandleInvalidLaneAttempt();
+            }
         }
 
         // Вычисляем целевую позицию по X для нужной линии
@@ -158,6 +182,37 @@ public class PlayerController : MonoBehaviour
         if (GameManager.Instance != null)
         {
             GameManager.Instance.GameOver();
+        }
+    }
+
+    private void HandleInvalidLaneAttempt()
+    {
+        if (gameEnded)
+            return;
+
+        // Если интервал истёк — начинаем отсчёт заново
+        if (Time.time - lastInvalidAttemptTime > invalidAttemptWindow)
+        {
+            invalidAttemptCount = 0;
+        }
+
+        invalidAttemptCount++;
+        lastInvalidAttemptTime = Time.time;
+
+        // Сообщаем полицейскому о попытке
+        OnInvalidLaneAttempt?.Invoke();
+
+        Debug.Log("Попытка выйти за границу: " + invalidAttemptCount);
+
+        // Вторая попытка — проигрыш
+        if (invalidAttemptCount >= 2)
+        {
+            gameEnded = true;
+
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.GameOver();
+            }
         }
     }
 }
