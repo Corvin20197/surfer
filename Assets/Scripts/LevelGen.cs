@@ -42,7 +42,7 @@ public class LevelGen : MonoBehaviour
 
     void Update()
     {
-        if (playerTransform.position.z - 35f > zSpawn - (numberOfChunks * chunkLength))
+        if (playerTransform.position.z - 60f > zSpawn - (numberOfChunks * chunkLength))
         {
             SpawnRoad();
             DeleteRoad();
