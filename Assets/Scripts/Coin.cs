@@ -8,6 +8,7 @@ public class Coin : MonoBehaviour
 
     private static Transform playerTransform;
     private bool isMagnetized = false;
+    private bool collected = false;
 
     void Start()
     {
@@ -23,6 +24,8 @@ public class Coin : MonoBehaviour
 
     void Update()
     {
+        if (collected) return;
+
         transform.Rotate(Vector3.up * rotationSpeed * Time.deltaTime, Space.World);
 
         if (playerTransform == null) return;
@@ -54,12 +57,27 @@ public class Coin : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player") || other.GetComponent<PlayerController>() != null)
+        if (collected) return;
+
+        if (other.CompareTag("Player") || other.GetComponentInParent<PlayerController>() != null)
         {
+            collected = true;
+
+            PlayerAudio playerAudio =
+                other.GetComponent<PlayerAudio>() ??
+                other.GetComponentInParent<PlayerAudio>() ??
+                (playerTransform != null ? playerTransform.GetComponent<PlayerAudio>() : null);
+
+            if (playerAudio != null)
+            {
+                playerAudio.PlayCoin();
+            }
+
             if (ScoreManager.Instance != null)
             {
                 ScoreManager.Instance.AddCoin();
             }
+
             Destroy(gameObject);
         }
     }

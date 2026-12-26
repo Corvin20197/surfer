@@ -4,6 +4,7 @@ using UnityEngine;
 public class PlayerController : MonoBehaviour
 {
     private CharacterController controller;
+    private PlayerAudio playerAudio;
 
     private Animator animator;
     private Vector3 normalCenter;
@@ -25,21 +26,21 @@ public class PlayerController : MonoBehaviour
     public int CurrentLane => targetLane;
 
     [Header("Movement Settings")]
-    public float laneDistance = 2.5f; // Расстояние между линиями (-2.5, 0, 2.5)
-    private int targetLane = 1; // 0 - левая, 1 - центр, 2 - правая
+    public float laneDistance = 2.5f;
+    private int targetLane = 1;
 
-    public float jumpForce = 6f;     // Сила прыжка
-    public float gravity = 20f;      // Гравитация
-    public float laneChangeSpeed = 15f; // Скорость смены полосы
+    public float jumpForce = 6f;
+    public float gravity = 20f;
+    public float laneChangeSpeed = 15f;
 
     [Header("Slide Settings")]
     private bool isSliding = false;
-    public float slideDuration = 0.5f; // Длительность подката
+    public float slideDuration = 0.5f;
     private float normalHeight;
-    public float slideHeight = 0.5f;   // Высота коллайдера при подкате
+    public float slideHeight = 0.5f;
 
     private Vector3 normalScale;
-    public float slideScaleY = 0.4f;   // Сплющивание персонажа визуально
+    public float slideScaleY = 0.4f;
 
     [Header("PowerUps")]
     public static bool IsMagnetActive { get; private set; }
@@ -55,6 +56,7 @@ public class PlayerController : MonoBehaviour
     {
         IsMagnetActive = false;
         HasShield = false;
+        gameEnded = false;
 
         controller = GetComponent<CharacterController>();
         if (controller == null)
@@ -62,10 +64,11 @@ public class PlayerController : MonoBehaviour
             controller = gameObject.AddComponent<CharacterController>();
         }
 
+        playerAudio = GetComponent<PlayerAudio>() ?? GetComponentInChildren<PlayerAudio>();
+
         normalHeight = controller.height;
         normalCenter = controller.center;
 
-        // Ищем Animator на модели или её дочерних объектах
         animator = GetComponentInChildren<Animator>();
         normalScale = transform.localScale;
     }
@@ -78,12 +81,19 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
-        // 1. Управление сменой полосы
+        // Быстрый звук прыжка по пробелу (как ты проверил)
+        if (Input.GetKeyDown(KeyCode.Space) && !isSliding)
+        {
+            playerAudio?.PlayJump();
+        }
+
+        // 1. Смена полосы
         if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A))
         {
             if (targetLane > 0)
             {
                 targetLane--;
+                playerAudio?.PlayLaneSwitch();
             }
             else
             {
@@ -96,6 +106,7 @@ public class PlayerController : MonoBehaviour
             if (targetLane < 2)
             {
                 targetLane++;
+                playerAudio?.PlayLaneSwitch();
             }
             else
             {
@@ -103,17 +114,14 @@ public class PlayerController : MonoBehaviour
             }
         }
 
-        // Вычисляем целевую позицию по X для нужной линии
         float targetX = 0f;
         if (targetLane == 0) targetX = -laneDistance;
         else if (targetLane == 1) targetX = 0f;
         else if (targetLane == 2) targetX = laneDistance;
 
-        // Плавно интерполируем текущую позицию X к целевой
         float currentX = transform.position.x;
         float newX = Mathf.Lerp(currentX, targetX, Time.deltaTime * laneChangeSpeed);
 
-        // 2. Получаем текущую динамическую скорость бега из ScoreManager
         float currentForwardSpeed = 10f;
         if (ScoreManager.Instance != null)
         {
@@ -126,7 +134,6 @@ public class PlayerController : MonoBehaviour
         {
             moveDirection.y = -0.5f;
 
-            // Прыжок (W, Стрелка вверх или Пробел)
             if ((Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) && !isSliding)
             {
                 moveDirection.y = jumpForce;
@@ -137,7 +144,6 @@ public class PlayerController : MonoBehaviour
                 }
             }
 
-            // Подкат (S или Стрелка вниз)
             if ((Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow)) && !isSliding)
             {
                 StartCoroutine(SlideRoutine());
@@ -148,17 +154,15 @@ public class PlayerController : MonoBehaviour
             moveDirection.y -= gravity * Time.deltaTime;
         }
 
-        // Вычисляем смещение по X за этот кадр
         float xMoveDelta = newX - currentX;
-
-        // Собираем итоговый вектор движения
         Vector3 finalMove = new Vector3(xMoveDelta / Time.deltaTime, moveDirection.y, moveZ);
-
         controller.Move(finalMove * Time.deltaTime);
     }
 
     public void ActivateMagnet(float duration)
     {
+        playerAudio?.PlayPowerUp();
+
         if (magnetRoutine != null)
         {
             StopCoroutine(magnetRoutine);
@@ -176,6 +180,8 @@ public class PlayerController : MonoBehaviour
 
     public void ActivateShield(float duration)
     {
+        playerAudio?.PlayPowerUp();
+
         if (shieldRoutine != null)
         {
             StopCoroutine(shieldRoutine);
@@ -205,7 +211,6 @@ public class PlayerController : MonoBehaviour
         shieldVisual.transform.localPosition = new Vector3(0f, shieldCenterY, 0f);
         shieldVisual.transform.localRotation = Quaternion.identity;
 
-        // Компенсируем масштаб игрока, чтобы сфера оставалась ровной
         Vector3 parentScale = transform.lossyScale;
         shieldVisual.transform.localScale = new Vector3(
             parentScale.x != 0f ? shieldDiameter / parentScale.x : shieldDiameter,
@@ -222,31 +227,16 @@ public class PlayerController : MonoBehaviour
         Renderer rend = shieldVisual.GetComponent<Renderer>();
         if (rend != null)
         {
-            Shader transparentShader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (transparentShader == null)
-            {
-                transparentShader = Shader.Find("Universal Render Pipeline/Lit");
-            }
-            if (transparentShader == null)
-            {
-                transparentShader = Shader.Find("Unlit/Transparent");
-            }
-            if (transparentShader == null)
-            {
-                transparentShader = Shader.Find("Standard");
-            }
+            Shader transparentShader = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? Shader.Find("Unlit/Transparent")
+                ?? Shader.Find("Standard");
 
             Material mat = new Material(transparentShader);
             Color shieldColor = new Color(0.2f, 0.85f, 1f, 0.25f);
 
-            if (mat.HasProperty("_BaseColor"))
-            {
-                mat.SetColor("_BaseColor", shieldColor);
-            }
-            if (mat.HasProperty("_Color"))
-            {
-                mat.SetColor("_Color", shieldColor);
-            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", shieldColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", shieldColor);
 
             if (mat.HasProperty("_Surface"))
             {
@@ -283,12 +273,11 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    // Корутина для логики подката
     private IEnumerator SlideRoutine()
     {
         isSliding = true;
+        playerAudio?.PlaySlide();
 
-        // Уменьшаем коллайдер, сохраняя его нижнюю точку
         controller.height = slideHeight;
         controller.center = new Vector3(
             normalCenter.x,
@@ -296,7 +285,6 @@ public class PlayerController : MonoBehaviour
             normalCenter.z
         );
 
-        // Запускаем визуальную анимацию подката
         if (animator != null)
         {
             animator.ResetTrigger(JumpHash);
@@ -305,29 +293,27 @@ public class PlayerController : MonoBehaviour
 
         yield return new WaitForSeconds(slideDuration);
 
-        // Восстанавливаем коллайдер
         controller.height = normalHeight;
         controller.center = normalCenter;
 
         isSliding = false;
     }
 
-    // 4. Детект столкновения с препятствиями с защитой от ложных срабатываний при спавне/земле
     private void OnControllerColliderHit(ControllerColliderHit hit)
     {
-        // Игнорируем дорогу и монетки
+        if (gameEnded) return;
+
         if (hit.gameObject.CompareTag("Road") || hit.gameObject.CompareTag("Coin"))
             return;
 
-        // Игнорируем касания земли снизу (приземление или старт игры)
         if (hit.normal.y > 0.5f)
             return;
 
-        // Если активен щит — гасим столкновение и убираем щит
         if (HasShield)
         {
             HasShield = false;
             RemoveShieldVisual();
+            playerAudio?.PlayHit();
 
             if (shieldRoutine != null)
             {
@@ -337,7 +323,9 @@ public class PlayerController : MonoBehaviour
             return;
         }
 
-        // Если врезались в препятствие спереди или сбоку — проигрыш
+        gameEnded = true;
+        playerAudio?.PlayGameOver();
+
         if (GameManager.Instance != null)
         {
             GameManager.Instance.GameOver();
@@ -349,7 +337,6 @@ public class PlayerController : MonoBehaviour
         if (gameEnded)
             return;
 
-        // Если интервал истёк — начинаем отсчёт заново
         if (Time.time - lastInvalidAttemptTime > invalidAttemptWindow)
         {
             invalidAttemptCount = 0;
@@ -358,15 +345,13 @@ public class PlayerController : MonoBehaviour
         invalidAttemptCount++;
         lastInvalidAttemptTime = Time.time;
 
-        // Сообщаем полицейскому о попытке
         OnInvalidLaneAttempt?.Invoke();
-
         Debug.Log("Попытка выйти за границу: " + invalidAttemptCount);
 
-        // Вторая попытка — проигрыш
         if (invalidAttemptCount >= 2)
         {
             gameEnded = true;
+            playerAudio?.PlayGameOver();
 
             if (GameManager.Instance != null)
             {
