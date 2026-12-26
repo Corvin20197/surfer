@@ -13,9 +13,12 @@ public class LevelGen : MonoBehaviour
 
     [Header("Generation Settings")]
     private float zSpawn = 0f;
+    private int chunkIndex = 0;
+    public int chunksBetweenIntersections = 3;
     private float chunkLength = 30f;
     public int numberOfChunks = 5;
     public Transform playerTransform;
+    public GameObject intersectionPrefab;
 
     [Header("PowerUp Settings")]
     [Range(0f, 1f)] public float powerUpSpawnChance = 0.25f;
@@ -46,13 +49,32 @@ public class LevelGen : MonoBehaviour
         }
     }
 
+    
     private void SpawnRoad()
     {
         Vector3 spawnPosition = new Vector3(0, 0, zSpawn);
-        GameObject road = Instantiate(roadPrefab, spawnPosition, transform.rotation);
+
+        // Каждый четвёртый чанк заменяем перекрёстком
+        bool isIntersection =
+            chunkIndex % (chunksBetweenIntersections + 1) == 0;
+
+        GameObject selectedPrefab = roadPrefab;
+
+        if (isIntersection && intersectionPrefab != null)
+        {
+            selectedPrefab = intersectionPrefab;
+        }
+
+        GameObject road = Instantiate(
+            selectedPrefab,
+            spawnPosition,
+            transform.rotation
+            );
+
         activeChunks.Add(road);
 
-        if (zSpawn > 10f)
+        // На перекрёстке не создаём препятствия и бонусы
+        if (!isIntersection && zSpawn > 10f)
         {
             float[] zOffsets = { 10f, 22f };
 
@@ -75,7 +97,9 @@ public class LevelGen : MonoBehaviour
         }
 
         zSpawn += chunkLength;
+        chunkIndex++;
     }
+
 
     private void SpawnPowerUp(float zOffset)
     {

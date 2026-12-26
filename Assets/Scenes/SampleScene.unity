@@ -1356,11 +1356,15 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LevelGenerator
   roadPrefab: {fileID: 886382658383173012, guid: 0d0d4d338bf9ac04cb767e21c70e0772, type: 3}
-  normalObstaclePrefab: {fileID: 6489478387405876057, guid: 1904736394cd975458c32c361d4f829e, type: 3}
-  highObstaclePrefab: {fileID: 428915430537374198, guid: dfd96bf4d86f70945894fad9097ed27c, type: 3}
-  slideObstaclePrefab: {fileID: 4363579959373774389, guid: 9f5b64ccf818c764b89d761dbb4daf08, type: 3}
+  normalObstaclePrefab: {fileID: 100010, guid: b3f4ad6e44f81784ba0ebe95aadf2a7d, type: 3}
+  highObstaclePrefab: {fileID: 1048912493813344, guid: 883cf758fdbaad44fbf987329131dbfb, type: 3}
+  slideObstaclePrefab: {fileID: 1087036404678156, guid: a560b249e984af144b222ea1d93fe697, type: 3}
+  magnetPrefab: {fileID: 0}
+  shieldPrefab: {fileID: 0}
   numberOfChunks: 5
   playerTransform: {fileID: 2064006206}
+  powerUpSpawnChance: 0.25
+  powerUpHeight: 1.1
   normalObstacleSize: {x: 2, y: 4, z: 6}
   highObstacleSize: {x: 2.5, y: 0.8, z: 0.5}
   slideObstacleSize: {x: 2.5, y: 0.5, z: 0.5}
@@ -1947,6 +1951,8 @@ MonoBehaviour:
   slideDuration: 1
   slideHeight: 0.5
   slideScaleY: 0.4
+  shieldDiameter: 1.15
+  shieldCenterY: 0.6
 --- !u!1 &2092985485
 GameObject:
   m_ObjectHideFlags: 0
