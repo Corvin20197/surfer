@@ -41,8 +41,21 @@ public class PlayerController : MonoBehaviour
     private Vector3 normalScale;
     public float slideScaleY = 0.4f;   // Сплющивание персонажа визуально
 
+    [Header("PowerUps")]
+    public static bool IsMagnetActive { get; private set; }
+    public bool HasShield { get; private set; }
+    public float shieldDiameter = 1.15f;
+    public float shieldCenterY = 0.6f;
+
+    private Coroutine magnetRoutine;
+    private Coroutine shieldRoutine;
+    private GameObject shieldVisual;
+
     void Start()
     {
+        IsMagnetActive = false;
+        HasShield = false;
+
         controller = GetComponent<CharacterController>();
         if (controller == null)
         {
@@ -55,6 +68,12 @@ public class PlayerController : MonoBehaviour
         // Ищем Animator на модели или её дочерних объектах
         animator = GetComponentInChildren<Animator>();
         normalScale = transform.localScale;
+    }
+
+    void OnDestroy()
+    {
+        IsMagnetActive = false;
+        RemoveShieldVisual();
     }
 
     void Update()
@@ -138,6 +157,132 @@ public class PlayerController : MonoBehaviour
         controller.Move(finalMove * Time.deltaTime);
     }
 
+    public void ActivateMagnet(float duration)
+    {
+        if (magnetRoutine != null)
+        {
+            StopCoroutine(magnetRoutine);
+        }
+        magnetRoutine = StartCoroutine(MagnetRoutine(duration));
+    }
+
+    private IEnumerator MagnetRoutine(float duration)
+    {
+        IsMagnetActive = true;
+        yield return new WaitForSeconds(duration);
+        IsMagnetActive = false;
+        magnetRoutine = null;
+    }
+
+    public void ActivateShield(float duration)
+    {
+        if (shieldRoutine != null)
+        {
+            StopCoroutine(shieldRoutine);
+        }
+        shieldRoutine = StartCoroutine(ShieldRoutine(duration));
+    }
+
+    private IEnumerator ShieldRoutine(float duration)
+    {
+        HasShield = true;
+        CreateShieldVisual();
+
+        yield return new WaitForSeconds(duration);
+
+        RemoveShieldVisual();
+        HasShield = false;
+        shieldRoutine = null;
+    }
+
+    private void CreateShieldVisual()
+    {
+        if (shieldVisual != null) return;
+
+        shieldVisual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        shieldVisual.name = "ShieldVisual";
+        shieldVisual.transform.SetParent(transform, false);
+        shieldVisual.transform.localPosition = new Vector3(0f, shieldCenterY, 0f);
+        shieldVisual.transform.localRotation = Quaternion.identity;
+
+        // Компенсируем масштаб игрока, чтобы сфера оставалась ровной
+        Vector3 parentScale = transform.lossyScale;
+        shieldVisual.transform.localScale = new Vector3(
+            parentScale.x != 0f ? shieldDiameter / parentScale.x : shieldDiameter,
+            parentScale.y != 0f ? shieldDiameter / parentScale.y : shieldDiameter,
+            parentScale.z != 0f ? shieldDiameter / parentScale.z : shieldDiameter
+        );
+
+        Collider col = shieldVisual.GetComponent<Collider>();
+        if (col != null)
+        {
+            Destroy(col);
+        }
+
+        Renderer rend = shieldVisual.GetComponent<Renderer>();
+        if (rend != null)
+        {
+            Shader transparentShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (transparentShader == null)
+            {
+                transparentShader = Shader.Find("Universal Render Pipeline/Lit");
+            }
+            if (transparentShader == null)
+            {
+                transparentShader = Shader.Find("Unlit/Transparent");
+            }
+            if (transparentShader == null)
+            {
+                transparentShader = Shader.Find("Standard");
+            }
+
+            Material mat = new Material(transparentShader);
+            Color shieldColor = new Color(0.2f, 0.85f, 1f, 0.25f);
+
+            if (mat.HasProperty("_BaseColor"))
+            {
+                mat.SetColor("_BaseColor", shieldColor);
+            }
+            if (mat.HasProperty("_Color"))
+            {
+                mat.SetColor("_Color", shieldColor);
+            }
+
+            if (mat.HasProperty("_Surface"))
+            {
+                mat.SetFloat("_Surface", 1f);
+                mat.SetFloat("_Blend", 0f);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            else if (mat.HasProperty("_Mode"))
+            {
+                mat.SetFloat("_Mode", 3);
+                mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.SetInt("_ZWrite", 0);
+                mat.DisableKeyword("_ALPHATEST_ON");
+                mat.EnableKeyword("_ALPHABLEND_ON");
+                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                mat.renderQueue = 3000;
+            }
+
+            rend.material = mat;
+        }
+    }
+
+    private void RemoveShieldVisual()
+    {
+        if (shieldVisual != null)
+        {
+            Destroy(shieldVisual);
+            shieldVisual = null;
+        }
+    }
+
     // Корутина для логики подката
     private IEnumerator SlideRoutine()
     {
@@ -177,6 +322,20 @@ public class PlayerController : MonoBehaviour
         // Игнорируем касания земли снизу (приземление или старт игры)
         if (hit.normal.y > 0.5f)
             return;
+
+        // Если активен щит — гасим столкновение и убираем щит
+        if (HasShield)
+        {
+            HasShield = false;
+            RemoveShieldVisual();
+
+            if (shieldRoutine != null)
+            {
+                StopCoroutine(shieldRoutine);
+                shieldRoutine = null;
+            }
+            return;
+        }
 
         // Если врезались в препятствие спереди или сбоку — проигрыш
         if (GameManager.Instance != null)

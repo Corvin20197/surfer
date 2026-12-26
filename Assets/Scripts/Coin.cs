@@ -3,7 +3,11 @@ using UnityEngine;
 public class Coin : MonoBehaviour
 {
     public float rotationSpeed = 100f;
-    private static Transform playerTransform; // Ссылка статик, чтобы искать игрока один раз для всех монет
+    public float magnetSpeed = 22f;
+    public float magnetRadius = 10f;
+
+    private static Transform playerTransform;
+    private bool isMagnetized = false;
 
     void Start()
     {
@@ -19,16 +23,32 @@ public class Coin : MonoBehaviour
 
     void Update()
     {
-        // Вращаем монетку
         transform.Rotate(Vector3.up * rotationSpeed * Time.deltaTime, Space.World);
 
-        // Автоудаление позади игрока (используем кэшированную позицию)
-        if (playerTransform != null)
+        if (playerTransform == null) return;
+
+        if (PlayerController.IsMagnetActive && !isMagnetized)
         {
-            if (transform.position.z < playerTransform.position.z - 20f)
+            float distance = Vector3.Distance(transform.position, playerTransform.position);
+            if (distance <= magnetRadius)
             {
-                Destroy(gameObject);
+                isMagnetized = true;
             }
+        }
+
+        if (isMagnetized)
+        {
+            transform.position = Vector3.MoveTowards(
+                transform.position,
+                playerTransform.position + Vector3.up * 0.5f,
+                magnetSpeed * Time.deltaTime
+            );
+            return;
+        }
+
+        if (transform.position.z < playerTransform.position.z - 20f)
+        {
+            Destroy(gameObject);
         }
     }
 

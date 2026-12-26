@@ -8,12 +8,18 @@ public class LevelGen : MonoBehaviour
     public GameObject normalObstaclePrefab; // Обычный куб (уворот)
     public GameObject highObstaclePrefab;   // Забор (прыжок)
     public GameObject slideObstaclePrefab;  // Препятствие для подката
+    public GameObject magnetPrefab;         // Опционально: префаб магнита
+    public GameObject shieldPrefab;         // Опционально: префаб щита
 
     [Header("Generation Settings")]
     private float zSpawn = 0f;
     private float chunkLength = 30f;
     public int numberOfChunks = 5;
     public Transform playerTransform;
+
+    [Header("PowerUp Settings")]
+    [Range(0f, 1f)] public float powerUpSpawnChance = 0.25f;
+    public float powerUpHeight = 1.1f;
 
     [Header("Obstacle Size Settings")]
     public Vector3 normalObstacleSize = new Vector3(1.5f, 1.2f, 1.5f);
@@ -61,9 +67,56 @@ public class LevelGen : MonoBehaviour
                     SpawnCoinLine(zOffset);
                 }
             }
+
+            if (zSpawn > 30f && Random.value < powerUpSpawnChance)
+            {
+                SpawnPowerUp(16f);
+            }
         }
 
         zSpawn += chunkLength;
+    }
+
+    private void SpawnPowerUp(float zOffset)
+    {
+        float laneX = lanes[Random.Range(0, lanes.Length)];
+        float worldZ = (zSpawn - chunkLength) + zOffset;
+        Vector3 spawnPos = new Vector3(laneX, powerUpHeight, worldZ);
+
+        bool spawnMagnet = Random.value < 0.5f;
+        GameObject chosenPrefab = spawnMagnet ? magnetPrefab : shieldPrefab;
+        GameObject powerUpObj;
+
+        if (chosenPrefab != null)
+        {
+            powerUpObj = Instantiate(chosenPrefab, spawnPos, Quaternion.identity);
+        }
+        else
+        {
+            PrimitiveType shape = spawnMagnet ? PrimitiveType.Cube : PrimitiveType.Sphere;
+            powerUpObj = GameObject.CreatePrimitive(shape);
+            powerUpObj.transform.position = spawnPos;
+            powerUpObj.transform.localScale = Vector3.one * 0.85f;
+
+            Collider col = powerUpObj.GetComponent<Collider>();
+            if (col != null) col.isTrigger = true;
+
+            Renderer rend = powerUpObj.GetComponent<Renderer>();
+            if (rend != null)
+            {
+                rend.material.color = spawnMagnet ? Color.magenta : Color.cyan;
+            }
+        }
+
+        PowerUp powerUpComp = powerUpObj.GetComponent<PowerUp>();
+        if (powerUpComp == null)
+        {
+            powerUpComp = powerUpObj.AddComponent<PowerUp>();
+        }
+        powerUpComp.type = spawnMagnet ? PowerUp.PowerUpType.Magnet : PowerUp.PowerUpType.Shield;
+
+        GameObject currentRoad = activeChunks[activeChunks.Count - 1];
+        powerUpObj.transform.SetParent(currentRoad.transform);
     }
 
     private void SpawnPattern(float zOffset)
@@ -178,25 +231,19 @@ public class LevelGen : MonoBehaviour
             float worldZ = (zSpawn - chunkLength) + zOffset + (i * coinSpacing);
             Vector3 coinPos = new Vector3(laneX, 0.75f, worldZ);
 
-            // Создаем чистый цилиндр для монетки
             GameObject coin = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             coin.transform.position = coinPos;
             coin.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-
-            // Жестко задаем размер (теперь родительская дорога не сможет его исказить)
             coin.transform.localScale = new Vector3(0.8f, 0.1f, 0.8f);
 
-            // Настраиваем коллайдер в триггер
             Collider col = coin.GetComponent<Collider>();
             if (col != null) col.isTrigger = true;
 
-            // Вешаем скрипт сбора и автоудаления
             if (coin.GetComponent<Coin>() == null)
             {
                 coin.AddComponent<Coin>();
             }
 
-            // Красим в желтый цвет
             Renderer rend = coin.GetComponent<Renderer>();
             if (rend != null)
             {
